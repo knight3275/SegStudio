@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# 训练/转换过程的临时文件
+.train_cfg.json
+*.part
+yolo*.pt
+
+# 运行产物
+runs/
+datasets/
+weights/
+projects.json.bak
+projects.json.tmp
+
+# 测试 / 工具缓存
+.pytest_cache/
+.ruff_cache/
+
+# 系统 / 编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

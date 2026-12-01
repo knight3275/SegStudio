@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SegStudio · 标注 / 训练 / 实时测试</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header>
+  <h1>SegStudio</h1>
+  <nav>
+    <button data-tab="annotate" class="active">标注</button>
+    <button data-tab="convert">数据整理</button>
+    <button data-tab="train">训练</button>
+    <button data-tab="live">实时测试</button>
+  </nav>
+  <span style="flex:1"></span>
+  <span style="color:var(--muted);font-size:12px">LabelMe JSON · YOLO seg/detect/obb</span>
+</header>
+<main>
+
+<!-- ============ 标注 ============ -->
+<section id="tab-annotate" class="tab active">
+  <div id="gallery">
+    <div class="toolbar">
+      <label>项目</label>
+      <select id="ann-project" style="min-width:200px"></select>
+      <label>划分</label>
+      <select id="ann-split"><option value="all">全部</option><option value="train">train</option><option value="val">val</option></select>
+      <label><input type="checkbox" id="ann-pending"> 仅待审阅</label>
+      <button class="btn tool" id="ann-manage">☑ 批量管理</button>
+      <button class="btn ghost" id="ann-refresh">刷新</button>
+      <button class="btn ghost" id="ann-settings">⚙ 项目设置</button>
+      <button class="btn ghost" id="ann-new">＋ 新建项目</button>
+      <button class="btn ghost" id="ann-add">＋ 添加数据</button>
+      <button class="btn ghost" id="ann-export">⇩ 导出 YOLO</button>
+      <button class="btn ghost" id="ann-ai">✨ AI 标注</button>
+      <span style="flex:1"></span>
+      <button class="btn tool on" id="view-grid">缩略图</button>
+      <button class="btn tool" id="view-labels">标签总览</button>
+      <span id="ann-count" style="color:var(--muted)"></span>
+    </div>
+    <div id="manage-bar" class="toolbar" style="display:none">
+      <button class="btn ghost" id="mg-all">全选（当前筛选）</button>
+      <button class="btn ghost" id="mg-invert">反选</button>
+      <button class="btn ghost" id="mg-clear">清空</button>
+      <span id="mg-count" style="color:var(--muted)">已选 0</span>
+      <span style="flex:1"></span>
+      <button class="btn ghost" id="mg-review">✓ 标记已审阅</button>
+      <button class="btn ghost" id="mg-del-img">删除图片</button>
+      <button class="btn ghost" id="mg-del-lbl">删除标签</button>
+      <button class="btn danger" id="mg-del-both">删除图片+标签</button>
+    </div>
+    <div id="grid-view">
+      <div class="grid" id="ann-grid"></div>
+      <div class="pager">
+        <button class="btn ghost" id="ann-prev">上一页</button>
+        <span id="ann-page"></span>
+        <button class="btn ghost" id="ann-next">下一页</button>
+      </div>
+    </div>
+    <div id="label-view" style="display:none">
+      <div class="lbl-stats" id="lbl-stats"></div>
+      <div class="lbl-chips" id="lbl-chips"></div>
+      <div class="toolbar">
+        <input type="text" id="lbl-q" placeholder="搜索文件名…" style="min-width:200px">
+        <select id="lbl-state">
+          <option value="all">全部状态</option>
+          <option value="labeled">有标注</option>
+          <option value="unlabeled">无标注</option>
+          <option value="pending">待审阅</option>
+        </select>
+        <select id="lbl-sort">
+          <option value="name">按文件名</option>
+          <option value="shapes">标注数少→多</option>
+          <option value="-shapes">标注数多→少</option>
+          <option value="mtime">按修改时间</option>
+        </select>
+        <button class="btn ghost" id="lbl-refresh">刷新</button>
+        <span id="lbl-count" style="color:var(--muted)"></span>
+      </div>
+      <div style="overflow:auto">
+        <table class="lbl-table">
+          <thead><tr><th class="mg-col" style="display:none">选</th><th>图片</th><th>划分</th><th>标注</th><th>类别分布</th><th></th></tr></thead>
+          <tbody id="lbl-body"></tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <button class="btn ghost" id="lbl-prev">上一页</button>
+        <span id="lbl-page"></span>
+        <button class="btn ghost" id="lbl-next">下一页</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="editor" style="display:none">
+    <div class="toolbar">
+      <button class="btn ghost" id="ed-back">← 返回列表</button>
+      <button class="btn tool" data-tool="polygon" id="tool-polygon">多边形</button>
+      <button class="btn tool" data-tool="rect" id="tool-rect">矩形</button>
+      <button class="btn tool on" data-tool="select" id="tool-select">选择/移动</button>
+      <button class="btn tool" data-tool="delete" id="tool-delete">删除</button>
+      <label>类别</label>
+      <select id="ed-class"></select>
+      <span style="flex:1"></span>
+      <button class="btn ghost" id="ed-undo">撤销</button>
+      <button class="btn" id="ed-save">保存</button>
+      <span id="ed-info" style="color:var(--muted)"></span>
+    </div>
+    <div class="editor">
+      <div class="canvas-wrap"><canvas id="ed-canvas"></canvas></div>
+      <div class="sidebar">
+        <h3>图例</h3>
+        <div class="legend" id="ed-legend"></div>
+        <div class="hint">
+          多边形：单击加点，单击起点/双击/回车 闭合。<br>
+          矩形：按住拖拽。<br>
+          选择：拖拽形状内部移动整体，拖拽白色顶点调整形状。<br>
+          删除：点击形状，或选中后按 Delete。<br>
+          ←/→ 上一张/下一张 · Ctrl+Z 撤销 · Esc 取消 · S / Ctrl+S 保存。
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 训练 ============ -->
+<section id="tab-train" class="tab">
+  <div class="toolbar">
+    <label>项目</label>
+    <select id="tr-project" style="min-width:200px"></select>
+    <span class="err" id="tr-err"></span>
+  </div>
+  <div class="form">
+    <div class="field"><label>基础模型 model</label><select id="tr-model"></select></div>
+    <div class="field" style="grid-column:1/-1"><label>自定义模型路径（可选，优先于下拉框）</label>
+      <div class="path-row">
+        <input type="text" id="tr-model-path" placeholder="D:\Work\code\seg_studio\runs\studio\weights\best.pt">
+        <button class="btn ghost" data-browse="tr-model-path" data-ext=".pt">浏览…</button>
+      </div>
+    </div>
+    <div class="field"><label>数据集 data.yaml</label>
+      <div class="path-row">
+        <input type="text" id="tr-data" placeholder="D:/datasets/myproj/data.yaml">
+        <button class="btn ghost" data-browse="tr-data" data-ext=".yaml,.yml">浏览…</button>
+      </div>
+    </div>
+    <div class="field"><label>epochs</label><input type="number" id="tr-epochs" value="100" min="1"></div>
+    <div class="field"><label>imgsz</label>
+      <select id="tr-imgsz">
+        <option value="320">320</option>
+        <option value="416">416</option>
+        <option value="512">512</option>
+        <option value="640">640</option>
+        <option value="768">768</option>
+        <option value="896">896</option>
+        <option value="1024">1024</option>
+        <option value="1088" selected>1088</option>
+        <option value="1280">1280</option>
+        <option value="1536">1536</option>
+        <option value="1920">1920</option>
+      </select>
+    </div>
+    <div class="field"><label>batch</label>
+      <select id="tr-batch">
+        <option value="-1">-1（自动）</option>
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="4">4</option>
+        <option value="8" selected>8</option>
+        <option value="16">16</option>
+        <option value="32">32</option>
+        <option value="64">64</option>
+      </select>
+    </div>
+    <div class="field"><label>device</label>
+      <select id="tr-device">
+        <option value="" selected>自动（有 GPU 用 GPU，否则 CPU）</option>
+        <option value="0">0（GPU 0）</option>
+        <option value="1">1（GPU 1）</option>
+        <option value="2">2（GPU 2）</option>
+        <option value="3">3（GPU 3）</option>
+        <option value="cpu">cpu</option>
+      </select>
+    </div>
+    <div class="field"><label>任务名 name</label><input type="text" id="tr-name" value="studio_train"></div>
+    <div class="field"><label>输出目录 project</label><input type="text" id="tr-outdir" value="runs/studio"></div>
+  </div>
+  <details class="aug" open>
+    <summary>训练增强（数据增广）</summary>
+    <div class="aug-grid">
+      <div class="field"><label>旋转 degrees</label><input type="number" id="tr-degrees" value="30" step="1" min="-180" max="180"></div>
+      <div class="field"><label>平移 translate</label><input type="number" id="tr-translate" value="0.1" step="0.05" min="0" max="1"></div>
+      <div class="field"><label>缩放 scale</label><input type="number" id="tr-scale" value="0.5" step="0.05" min="0" max="1"></div>
+      <div class="field"><label>剪切 shear</label><input type="number" id="tr-shear" value="0" step="1" min="-180" max="180"></div>
+      <div class="field"><label>透视 perspective</label><input type="number" id="tr-perspective" value="0" step="0.0001" min="0" max="0.001"></div>
+      <div class="field"><label>水平翻转 fliplr</label><input type="number" id="tr-fliplr" value="0.5" step="0.05" min="0" max="1"></div>
+      <div class="field"><label>垂直翻转 flipud</label><input type="number" id="tr-flipud" value="0" step="0.05" min="0" max="1"></div>
+      <div class="field"><label>色调 hsv_h</label><input type="number" id="tr-hsvh" value="0.015" step="0.005" min="0" max="1"></div>
+      <div class="field"><label>饱和度 hsv_s</label><input type="number" id="tr-hsvs" value="0.7" step="0.05" min="0" max="1"></div>
+      <div class="field"><label>明度 hsv_v</label><input type="number" id="tr-hsvv" value="0.4" step="0.05" min="0" max="1"></div>
+      <div class="field"><label>马赛克 mosaic</label><input type="number" id="tr-mosaic" value="1" step="0.1" min="0" max="1"></div>
+      <div class="field"><label>MixUp mixup</label><input type="number" id="tr-mixup" value="0" step="0.05" min="0" max="1"></div>
+      <div class="field"><label>CutMix cutmix</label><input type="number" id="tr-cutmix" value="0" step="0.05" min="0" max="1"></div>
+      <div class="field"><label>Copy-Paste（分割）</label><input type="number" id="tr-copypaste" value="0" step="0.05" min="0" max="1"></div>
+      <div class="field"><label>关闭 mosaic 轮数</label><input type="number" id="tr-closemosaic" value="10" step="1" min="0"></div>
+    </div>
+  </details>
+  <details class="aug" open>
+    <summary>智能收敛（提前停止）</summary>
+    <div class="aug-grid">
+      <div class="field"><label><input type="checkbox" id="tr-es-on"> 达到目标 P/R 时提前结束</label></div>
+      <div class="field"><label>目标精确率 P</label><input type="number" id="tr-es-p" value="0.95" step="0.01" min="0" max="1"></div>
+      <div class="field"><label>目标召回率 R</label><input type="number" id="tr-es-r" value="0.95" step="0.01" min="0" max="1"></div>
+      <div class="field"><label>最少训练轮数</label><input type="number" id="tr-es-min" value="20" step="1" min="0"></div>
+      <div class="field"><label>无提升耐心 patience</label><input type="number" id="tr-patience" value="100" step="1" min="0"></div>
+    </div>
+    <div class="hint" style="padding:0 14px 14px">
+      每轮验证后检查验证集 Box 精确率/召回率，同时达标就结束训练（best.pt 保留）。
+      patience 表示连续多少轮指标没有提升就停止，0 表示关闭。
+    </div>
+  </details>
+  <div class="hint" style="margin-bottom:14px">
+    model 仅列出当前项目的本地权重和对应任务的官方预训练模型；imgsz 均为 32 的倍数；batch=-1 由 Ultralytics 自动估算显存。
+  </div>
+  <div class="toolbar">
+    <label><input type="checkbox" id="tr-rect" checked> rect（长方形训练）</label>
+    <label><input type="checkbox" id="tr-nocudnn"> no_cudnn（旧 torch 冲突时勾选）</label>
+    <label><input type="checkbox" id="tr-resume"> 断点续训 resume（需 last.pt）</label>
+  </div>
+  <div class="hint" id="tr-resume-hint" style="display:none;margin-bottom:12px">
+    resume 会从所选 <code>last.pt</code> 记录的轮次和优化器状态继续训练。
+    data / imgsz / batch / device / workers 可以用当前页面的值；
+    epochs、增广、name、project 等沿用原训练设置。
+  </div>
+  <div class="field" style="margin-bottom:14px">
+    <label>高级参数（JSON，可选，会覆盖上面同名参数）</label>
+    <input type="text" id="tr-extra" placeholder='{"lr0":0.001,"optimizer":"AdamW"}'>
+  </div>
+  <div class="status">
+    <span class="dot" id="tr-dot"></span>
+    <span id="tr-status" style="color:var(--muted)">空闲</span>
+    <button class="btn" id="tr-start">开始训练</button>
+    <button class="btn danger" id="tr-stop">停止</button>
+  </div>
+  <div class="log" id="tr-log">（训练日志将显示在这里）</div>
+  <datalist id="models-list"></datalist>
+</section>
+
+<!-- ============ 数据整理 ============ -->
+<section id="tab-convert" class="tab">
+  <div class="toolbar">
+    <label>源格式</label>
+    <select id="cv-source">
+      <option value="auto">自动识别</option>
+      <option value="labelme">LabelMe JSON</option>
+      <option value="yolo">YOLO txt</option>
+      <option value="coco">COCO JSON</option>
+      <option value="voc">Pascal VOC XML</option>
+    </select>
+    <label>目标格式</label>
+    <select id="cv-target">
+      <option value="yolo">YOLO 训练集</option>
+      <option value="labelme">LabelMe</option>
+      <option value="both">两者都生成</option>
+    </select>
+    <label>任务类型</label>
+    <select id="cv-task">
+      <option value="detect">detect 检测</option>
+      <option value="segment">segment 分割</option>
+      <option value="obb">obb 旋转框</option>
+    </select>
+    <span class="err" id="cv-err"></span>
+  </div>
+  <div class="form">
+    <div class="field wide"><label>输入目录 *（只读取，不会修改）</label>
+      <div class="path-row"><input type="text" id="cv-input" placeholder="D:\datasets\raw"><button class="btn ghost" data-browse="cv-input">浏览…</button></div>
+    </div>
+    <div class="field wide"><label>输出目录 *（必须不存在或为空）</label>
+      <div class="path-row"><input type="text" id="cv-output" placeholder="D:\datasets\organized"><button class="btn ghost" data-browse="cv-output">浏览…</button></div>
+    </div>
+    <div class="field"><label>类别（逗号分隔，留空自动收集）</label><input type="text" id="cv-classes" placeholder="fabric, cloth"></div>
+    <div class="field"><label>val 比例</label><input type="number" id="cv-val" value="0.2" step="0.05" min="0" max="0.9"></div>
+    <div class="field"><label>随机种子</label><input type="number" id="cv-seed" value="42"></div>
+  </div>
+  <div class="status">
+    <span class="dot" id="cv-dot"></span>
+    <span id="cv-status" style="color:var(--muted)">空闲</span>
+    <button class="btn" id="cv-start">开始整理</button>
+    <button class="btn danger" id="cv-stop">停止</button>
+  </div>
+  <div class="progress"><div class="bar" id="cv-bar"></div></div>
+  <div class="log" id="cv-log">（整理日志将显示在这里）</div>
+</section>
+
+<!-- ============ 实时测试 ============ -->
+<section id="tab-live" class="tab">
+  <div class="toolbar">
+    <label>模型</label>
+    <input type="text" id="lv-model" list="models-list" style="min-width:360px" placeholder="选择或输入 .pt 路径">
+    <button class="btn ghost" data-browse="lv-model" data-ext=".pt">浏览…</button>
+    <label>源</label>
+    <select id="lv-source"></select>
+    <label>相机</label>
+    <select id="lv-camera"></select>
+    <label>conf</label>
+    <input type="number" id="lv-conf-th" value="0.25" step="0.05" style="width:80px">
+    <label>imgsz</label>
+    <input type="number" id="lv-imgsz" value="640" style="width:80px">
+    <label>device</label>
+    <input type="text" id="lv-device" value="" style="width:70px">
+    <button class="btn" id="lv-start">开始</button>
+    <button class="btn danger" id="lv-stop">停止</button>
+  </div>
+  <div class="stream-box" id="lv-box">点击「开始」加载实时画面</div>
+  <div class="stat-cards">
+    <div class="card"><div class="v" id="lv-fps">—</div><div class="k">FPS</div></div>
+    <div class="card"><div class="v" id="lv-lat">—</div><div class="k">延迟 ms</div></div>
+    <div class="card"><div class="v" id="lv-n">—</div><div class="k">目标数</div></div>
+    <div class="card"><div class="v" id="lv-conf-max">—</div><div class="k">最高置信度</div></div>
+    <div class="card"><div class="v" id="lv-err" class="err">—</div><div class="k">状态</div></div>
+  </div>
+</section>
+
+</main>
+
+<!-- ============ 项目设置 ============ -->
+<div id="pmodal" class="modal" style="display:none">
+  <div class="modal-box">
+    <h3 id="pm-title">项目设置</h3>
+    <div class="pm-grid">
+      <div class="field"><label>项目 ID（URL 标识，创建后不可改）</label><input type="text" id="pm-id" placeholder="如 fabric_seg"></div>
+      <div class="field"><label>显示名称</label><input type="text" id="pm-name"></div>
+      <div class="field"><label>任务类型</label>
+        <select id="pm-task">
+          <option value="segment">segment 分割</option>
+          <option value="detect">detect 检测</option>
+          <option value="obb">obb 旋转框</option>
+        </select>
+      </div>
+      <div class="field"><label>标注格式</label>
+        <div class="path-row">
+          <select id="pm-format" style="flex:1">
+            <option value="labelme">LabelMe JSON</option>
+            <option value="yolo">YOLO txt</option>
+          </select>
+          <button class="btn ghost" id="pm-detect">自动识别</button>
+        </div>
+      </div>
+      <div class="field wide"><label>类别（逗号分隔，顺序即 class id）</label>
+        <div class="path-row">
+          <input type="text" id="pm-classes" placeholder="fabric, cloth">
+          <button class="btn ghost" id="pm-classes-detect" title="从图片目录下的 data.yaml / classes.txt 读取">读取类别</button>
+        </div>
+      </div>
+      <div class="field wide"><label>图片目录 *</label>
+        <div class="path-row"><input type="text" id="pm-image" placeholder="D:\datasets\myproj\images"><button class="btn ghost" data-browse="pm-image">浏览…</button></div>
+      </div>
+      <div class="field wide" id="pm-label-field"><label>标注目录（与图片同目录可留空；LabelMe/YOLO 都支持单独目录）</label>
+        <div class="path-row"><input type="text" id="pm-label" placeholder="D:\datasets\myproj\labels"><button class="btn ghost" data-browse="pm-label">浏览…</button></div>
+      </div>
+      <div class="field wide"><label>data.yaml（训练用，可留空）</label>
+        <div class="path-row"><input type="text" id="pm-yaml" placeholder="D:\datasets\myproj\data.yaml"><button class="btn ghost" data-browse="pm-yaml" data-ext=".yaml,.yml">浏览…</button></div>
+      </div>
+      <div class="field wide"><label>权重目录（每行一个，可留空，递归扫描 .pt）</label>
+        <textarea id="pm-weights" rows="2" placeholder="D:\runs"></textarea>
+      </div>
+    </div>
+    <div id="pm-msg" class="hint" style="margin-top:12px;display:none"></div>
+    <div class="modal-actions">
+      <button class="btn danger" id="pm-delete" style="display:none">删除项目</button>
+      <span style="flex:1"></span>
+      <button class="btn ghost" id="pm-cancel">取消</button>
+      <button class="btn" id="pm-save">保存并应用</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 添加数据 ============ -->
+<div id="amodal" class="modal" style="display:none">
+  <div class="modal-box">
+    <h3>添加数据：<span id="am-proj"></span></h3>
+    <div class="pm-grid">
+      <div class="field wide"><label>数据文件夹 *（图片；或图片+标注，可自动识别格式）</label>
+        <div class="path-row"><input type="text" id="am-src" placeholder="D:\datasets\new_batch"><button class="btn ghost" data-browse="am-src">浏览…</button></div>
+      </div>
+      <div class="field"><label>源格式</label>
+        <select id="am-format">
+          <option value="auto">自动识别</option>
+          <option value="images">仅有图片（无标注）</option>
+          <option value="labelme">LabelMe JSON</option>
+          <option value="yolo">YOLO txt</option>
+          <option value="coco">COCO JSON</option>
+          <option value="voc">Pascal VOC XML</option>
+        </select>
+      </div>
+      <div class="field" id="am-split-field"><label>导入到划分</label>
+        <select id="am-split">
+          <option value="auto">沿用源 / 默认 train</option>
+          <option value="train">train</option>
+          <option value="val">val</option>
+        </select>
+      </div>
+      <div class="field"><label>同名文件</label>
+        <select id="am-conflict">
+          <option value="rename">自动重命名</option>
+          <option value="skip">跳过</option>
+        </select>
+      </div>
+      <div class="field"><label><input type="checkbox" id="am-addcl" checked> 自动补充新类别</label></div>
+    </div>
+    <div id="am-msg" class="hint" style="margin-top:12px;display:none"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="am-cancel">取消</button>
+      <button class="btn" id="am-go">开始导入</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 导出 YOLO ============ -->
+<div id="emodal" class="modal" style="display:none">
+  <div class="modal-box">
+    <h3>导出为 YOLO 训练集：<span id="em-proj"></span></h3>
+    <div class="pm-grid">
+      <div class="field wide"><label>输出目录 *（必须不存在或为空，会直接作为数据集根目录）</label>
+        <div class="path-row"><input type="text" id="em-out" placeholder="D:\datasets\yolo_train"><button class="btn ghost" data-browse="em-out">浏览…</button></div>
+      </div>
+      <div class="field"><label>任务类型</label>
+        <select id="em-task">
+          <option value="detect">detect 检测</option>
+          <option value="segment">segment 分割</option>
+          <option value="obb">obb 旋转框</option>
+        </select>
+      </div>
+      <div class="field"><label>val 比例</label><input type="number" id="em-val" value="0.2" step="0.05" min="0" max="0.9"></div>
+      <div class="field"><label>随机种子</label><input type="number" id="em-seed" value="42"></div>
+    </div>
+    <div class="hint" style="margin-top:12px">
+      读取当前项目的图片与标注，按项目类别顺序生成 data.yaml，并自动划分 train/val。
+      输出结构：<code>images/train|val</code>、<code>labels/train|val</code>、<code>data.yaml</code>。
+    </div>
+    <div id="em-msg" class="hint" style="margin-top:12px;display:none"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="em-cancel">取消</button>
+      <button class="btn" id="em-go">开始导出</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ AI 预标注 ============ -->
+<div id="aimodal" class="modal" style="display:none">
+  <div class="modal-box">
+    <h3>AI 预标注：<span id="ai-proj"></span></h3>
+    <div class="pm-grid">
+      <div class="field wide"><label>自定义模型路径（可选，优先于下方下拉框）</label>
+        <div class="path-row">
+          <input type="text" id="ai-model-path" placeholder="D:\Work\code\seg_studio\runs\studio\weights\best.pt">
+          <button class="btn ghost" data-browse="ai-model-path" data-ext=".pt">浏览…</button>
+        </div>
+      </div>
+      <div class="field wide"><label>或从已发现的本地权重选择（任务需与项目一致）</label>
+        <select id="ai-model"></select>
+      </div>
+      <div class="field"><label>处理范围</label>
+        <select id="ai-scope">
+          <option value="unlabeled">仅无标注图片</option>
+          <option value="all">全部图片（覆盖已有标注）</option>
+        </select>
+      </div>
+      <div class="field"><label>conf</label><input type="number" id="ai-conf" value="0.25" step="0.05" min="0" max="1"></div>
+      <div class="field"><label>iou</label><input type="number" id="ai-iou" value="0.45" step="0.05" min="0" max="1"></div>
+      <div class="field"><label>imgsz</label>
+        <select id="ai-imgsz">
+          <option value="320">320</option>
+          <option value="416">416</option>
+          <option value="512">512</option>
+          <option value="640" selected>640</option>
+          <option value="768">768</option>
+          <option value="896">896</option>
+          <option value="1024">1024</option>
+          <option value="1280">1280</option>
+        </select>
+      </div>
+      <div class="field"><label>device</label>
+        <select id="ai-device">
+          <option value="" selected>自动（有 GPU 用 GPU，否则 CPU）</option>
+          <option value="0">0（GPU 0）</option>
+          <option value="1">1（GPU 1）</option>
+          <option value="2">2（GPU 2）</option>
+          <option value="3">3（GPU 3）</option>
+          <option value="cpu">cpu</option>
+        </select>
+      </div>
+    </div>
+    <div class="hint" style="margin-top:12px">
+      逐张推理，只写入「检测到目标且类别属于项目」的标注；无检测的图片保持无标注。
+      完成后到「标签总览」复核修改。覆盖模式会替换原有标注，请谨慎使用。
+    </div>
+    <div class="status" style="margin-top:12px">
+      <span class="dot" id="ai-dot"></span>
+      <span id="ai-status" style="color:var(--muted)">空闲</span>
+      <span style="flex:1"></span>
+      <button class="btn danger" id="ai-stop" style="display:none">停止</button>
+    </div>
+    <div class="progress"><div class="bar" id="ai-bar"></div></div>
+    <div class="log" id="ai-log" style="height:220px">（AI 标注日志）</div>
+    <div id="ai-msg" class="hint" style="margin-top:12px;display:none"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="ai-cancel">关闭</button>
+      <button class="btn" id="ai-go">开始预标注</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 未标注图片处理 ============ -->
+<div id="umodal" class="modal" style="display:none">
+  <div class="modal-box" style="width:min(640px,94vw)">
+    <h3>发现未标注图片</h3>
+    <div id="um-text" class="hint"></div>
+    <div id="um-samples" style="color:var(--muted);font-size:12px;margin-top:8px;word-break:break-all"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="um-cancel">取消</button>
+      <button class="btn ghost" id="um-include">包含为背景样本</button>
+      <button class="btn" id="um-skip">跳过这些图片</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 目录浏览 ============ -->
+<div id="fmodal" class="modal" style="display:none">
+  <div class="modal-box">
+    <h3 id="fs-title">选择目录</h3>
+    <div class="path-row" style="margin-bottom:10px">
+      <input type="text" id="fs-path" placeholder="直接输入路径，或从上面选择磁盘">
+      <button class="btn ghost" id="fs-go">转到</button>
+      <button class="btn ghost" id="fs-up">上一级</button>
+    </div>
+    <div id="fs-info" style="color:var(--muted);font-size:12px;margin-bottom:8px"></div>
+    <div id="fs-list"></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="fs-mkdir">新建文件夹</button>
+      <span style="flex:1"></span>
+      <button class="btn ghost" id="fs-cancel">取消</button>
+      <button class="btn" id="fs-pick">选择此目录</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="/static/js/main.js"></script>
+</body>
+</html>

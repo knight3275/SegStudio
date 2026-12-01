@@ -1,0 +1,18 @@
+# 仅 CPU 环境（无 NVIDIA 显卡）
+#
+# 安装：
+#   pip install -r requirements-cpu.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+#
+# 说明：
+# - torch / torchvision 使用 CPU 轮子，体积约 300MB，远小于 cu128 版本
+# - 训练和 AI 预标注在 device 选「自动」或「cpu」时可用，只是速度较慢
+# - 如果目标机器有 NVIDIA 显卡，请改用 requirements.txt（GPU 版）
+
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+ultralytics==8.4.216
+opencv-python==5.1.0.95
+numpy==2.5.5
+torch==2.11.0+cpu
+torchvision==0.26.0+cpu
+pyrealsense2==2.59.2.11152   # 可选：RealSense 相机实时测试（不用可删）
