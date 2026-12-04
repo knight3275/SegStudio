@@ -4,7 +4,7 @@ import cv2
 import numpy as np
 import pytest
 
-import annotation_io as aio
+import segstudio.annotations.io as aio
 
 
 def _img(path, w=32, h=24):
@@ -92,7 +92,7 @@ def test_unknown_label_and_zero_size_rejected(tmp_path):
 
 
 def test_yolo_label_path_layouts(tmp_path):
-    from annotation_io import label_path
+    from segstudio.annotations.io import label_path
     root = tmp_path / "ds"
     (root / "images" / "train").mkdir(parents=True)
     (root / "labels" / "train").mkdir(parents=True)
@@ -102,3 +102,48 @@ def test_yolo_label_path_layouts(tmp_path):
     assert label_path(root, None, "yolo", "images/train/a.png") == expected
     assert label_path(root / "images", None, "yolo", "train/a.png") == expected
     assert label_path(root / "images" / "train", None, "yolo", "a.png") == expected
+
+
+def test_read_annotation_reports_bad_labelme_shape(tmp_path):
+    img_dir = tmp_path / "images"
+    lbl_dir = tmp_path / "labels"
+    _img(img_dir / "a.png")
+    lbl_dir.mkdir(parents=True, exist_ok=True)
+    (lbl_dir / "a.json").write_text(json.dumps({
+        "version": "4.0.6", "imageWidth": 32, "imageHeight": 24,
+        "shapes": [None],
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="第 1 个 shape 无效"):
+        aio.read_annotation(img_dir, lbl_dir, "labelme", "segment", ["a"], "a.png")
+
+
+def test_read_annotation_reports_bad_yolo_class(tmp_path):
+    img_dir = tmp_path / "images"
+    lbl_dir = tmp_path / "labels"
+    _img(img_dir / "a.png")
+    lbl_dir.mkdir(parents=True, exist_ok=True)
+    (lbl_dir / "a.txt").write_text("inf 0.5 0.5 0.2 0.2\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="第 1 行无效"):
+        aio.read_annotation(img_dir, lbl_dir, "yolo", "detect", ["a"], "a.png")
+
+
+def test_encode_yolo_annotation_strict_and_skip():
+    shapes = [
+        {"type": "rect", "label": "a", "points": [[0, 0], [10, 10]]},
+        {"type": "rect", "label": "unknown", "points": [[0, 0], [10, 10]]},
+    ]
+    with pytest.raises(ValueError):
+        aio.encode_yolo_annotation(shapes, 32, 24, "detect", ["a"])
+    text = aio.encode_yolo_annotation(shapes, 32, 24, "detect", ["a"], strict=False)
+    assert len(text.strip().splitlines()) == 1
+    assert text.endswith("\n")
+
+
+def test_encode_labelme_annotation_reviewed_flag():
+    shapes = [{"type": "rect", "label": "a", "points": [[0, 0], [10, 10]]}]
+    doc = json.loads(aio.encode_labelme_annotation(shapes, "x.png", 32, 24, reviewed=False))
+    assert doc["imagePath"] == "x.png"
+    assert (doc["imageWidth"], doc["imageHeight"]) == (32, 24)
+    assert doc["flags"] == {}
+    reviewed = json.loads(aio.encode_labelme_annotation(shapes, "x.png", 32, 24))
+    assert reviewed["flags"] == {"reviewed": True}

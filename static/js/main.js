@@ -4,6 +4,7 @@ import { loadModels } from './models.js';
 import { syncTrain } from './train.js';
 import { init } from './init.js';
 import './annotate.js';
+import './editor.js';
 import './train.js';
 import './live.js';
 import './data.js';

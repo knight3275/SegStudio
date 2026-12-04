@@ -12,8 +12,11 @@ export async function init() {
   const src = await (await fetch('/api/live/sources')).json();
   state.cameras = src.cameras || {};
   const sel = $('#lv-source');
-  sel.innerHTML = src.sources.map(s => `<option value="${s}">${s==='realsense'?'RealSense 相机':'摄像头 webcam'}</option>`).join('');
+  const labels = { realsense: 'RealSense 相机', webcam: '摄像头 webcam', file: '图片 / 视频文件' };
+  sel.innerHTML = src.sources.map(s =>
+    `<option value="${s}">${labels[s] || s}</option>`).join('');
   fillCameraSelect();
+  syncLiveSourceUI();
   syncTrain();
 }
 
@@ -27,4 +30,9 @@ function fillCameraSelect() {
     return `<option value="${c.id}">${c.name}${short}</option>`;
   }).join('');
 }
-$('#lv-source').onchange = fillCameraSelect;
+function syncLiveSourceUI() {
+  const isFile = $('#lv-source').value === 'file';
+  $('#lv-camera-wrap').style.display = isFile ? 'none' : '';
+  $('#lv-file-wrap').style.display = isFile ? '' : 'none';
+}
+$('#lv-source').onchange = () => { fillCameraSelect(); syncLiveSourceUI(); };

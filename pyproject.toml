@@ -1,3 +1,56 @@
+[project]
+name = "segstudio"
+version = "0.1.0"
+description = "标注-训练-实时测试一体化工具"
+requires-python = "==3.12.*"
+dependencies = [
+    "ultralytics==8.4.216",
+    "opencv-python==5.1.0.95",
+    "numpy==2.5.5",
+]
+
+[project.optional-dependencies]
+# 二选一：uv sync --extra cuda 或 uv sync --extra cpu
+cuda = [
+    "torch==2.11.0+cu128",
+    "torchvision==0.26.0+cu128",
+]
+cpu = [
+    "torch==2.11.0+cpu",
+    "torchvision==0.26.0+cpu",
+]
+# 可选：RealSense 相机实时测试
+realsense = ["pyrealsense2==2.59.2.11152"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.uv]
+# 纯应用脚本，不需要把项目本身安装成包
+package = false
+# CPU / CUDA 两份 torch 不能同时解析
+conflicts = [[{ extra = "cpu" }, { extra = "cuda" }]]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu128", extra = "cuda" },
+]
+torchvision = [
+    { index = "pytorch-cpu", extra = "cpu" },
+    { index = "pytorch-cu128", extra = "cuda" },
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

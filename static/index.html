@@ -97,15 +97,18 @@
   <div id="editor" style="display:none">
     <div class="toolbar">
       <button class="btn ghost" id="ed-back">← 返回列表</button>
-      <button class="btn tool" data-tool="polygon" id="tool-polygon">多边形</button>
-      <button class="btn tool" data-tool="rect" id="tool-rect">矩形</button>
-      <button class="btn tool on" data-tool="select" id="tool-select">选择/移动</button>
+      <button class="btn tool" data-tool="polygon" id="tool-polygon">多边形 (Q)</button>
+      <button class="btn tool" data-tool="rect" id="tool-rect">矩形 (W)</button>
+      <button class="btn tool on" data-tool="select" id="tool-select">选择/移动 (E)</button>
       <button class="btn tool" data-tool="delete" id="tool-delete">删除</button>
       <label>类别</label>
       <select id="ed-class"></select>
       <span style="flex:1"></span>
       <button class="btn ghost" id="ed-undo">撤销</button>
       <button class="btn" id="ed-save">保存</button>
+      <label style="display:flex;align-items:center;gap:4px">
+        <input type="checkbox" id="ed-autosave"> 自动保存
+      </label>
       <span id="ed-info" style="color:var(--muted)"></span>
     </div>
     <div class="editor">
@@ -114,11 +117,11 @@
         <h3>图例</h3>
         <div class="legend" id="ed-legend"></div>
         <div class="hint">
-          多边形：单击加点，单击起点/双击/回车 闭合。<br>
+          多边形：单击加点，满 3 点后起点变绿，单击绿色起点/双击/回车闭合。<br>
           矩形：按住拖拽。<br>
-          选择：拖拽形状内部移动整体，拖拽白色顶点调整形状。<br>
+          选择：拖拽形状内部移动整体，拖拽白色顶点调整形状；把顶点拖到同一多边形的另一个顶点上松手会合并这两个点。<br>
           删除：点击形状，或选中后按 Delete。<br>
-          ←/→ 上一张/下一张 · Ctrl+Z 撤销 · Esc 取消 · S / Ctrl+S 保存。
+          A / D（或 ←/→）上一张/下一张 · Q 多边形 · W 矩形 · E 选择/移动 · Ctrl+Z 撤销 · Esc 取消 · S / Ctrl+S 保存。
         </div>
       </div>
     </div>
@@ -131,7 +134,13 @@
     <label>项目</label>
     <select id="tr-project" style="min-width:200px"></select>
     <span class="err" id="tr-err"></span>
+    <span style="flex:1"></span>
+    <button class="btn ghost" id="tr-autotune"
+            title="结合数据质量、目标像素大小、设备和兼容历史曲线推荐参数，并显示依据">一键优化参数</button>
+    <button class="btn ghost" id="tr-reset"
+            title="还原为 Ultralytics 官方训练超参；不影响数据集、模型、任务名和输出目录">恢复官方默认</button>
   </div>
+  <div class="hint" id="tr-tune" style="display:none;margin-bottom:12px;white-space:pre-line"></div>
   <div class="form">
     <div class="field"><label>基础模型 model</label><select id="tr-model"></select></div>
     <div class="field" style="grid-column:1/-1"><label>自定义模型路径（可选，优先于下拉框）</label>
@@ -152,11 +161,11 @@
         <option value="320">320</option>
         <option value="416">416</option>
         <option value="512">512</option>
-        <option value="640">640</option>
+        <option value="640" selected>640</option>
         <option value="768">768</option>
         <option value="896">896</option>
         <option value="1024">1024</option>
-        <option value="1088" selected>1088</option>
+        <option value="1088">1088</option>
         <option value="1280">1280</option>
         <option value="1536">1536</option>
         <option value="1920">1920</option>
@@ -168,8 +177,8 @@
         <option value="1">1</option>
         <option value="2">2</option>
         <option value="4">4</option>
-        <option value="8" selected>8</option>
-        <option value="16">16</option>
+        <option value="8">8</option>
+        <option value="16" selected>16</option>
         <option value="32">32</option>
         <option value="64">64</option>
       </select>
@@ -190,7 +199,7 @@
   <details class="aug" open>
     <summary>训练增强（数据增广）</summary>
     <div class="aug-grid">
-      <div class="field"><label>旋转 degrees</label><input type="number" id="tr-degrees" value="30" step="1" min="-180" max="180"></div>
+      <div class="field"><label>旋转 degrees</label><input type="number" id="tr-degrees" value="0" step="1" min="-180" max="180"></div>
       <div class="field"><label>平移 translate</label><input type="number" id="tr-translate" value="0.1" step="0.05" min="0" max="1"></div>
       <div class="field"><label>缩放 scale</label><input type="number" id="tr-scale" value="0.5" step="0.05" min="0" max="1"></div>
       <div class="field"><label>剪切 shear</label><input type="number" id="tr-shear" value="0" step="1" min="-180" max="180"></div>
@@ -208,16 +217,64 @@
     </div>
   </details>
   <details class="aug" open>
-    <summary>智能收敛（提前停止）</summary>
+    <summary>学习率 / 优化器</summary>
     <div class="aug-grid">
-      <div class="field"><label><input type="checkbox" id="tr-es-on"> 达到目标 P/R 时提前结束</label></div>
-      <div class="field"><label>目标精确率 P</label><input type="number" id="tr-es-p" value="0.95" step="0.01" min="0" max="1"></div>
-      <div class="field"><label>目标召回率 R</label><input type="number" id="tr-es-r" value="0.95" step="0.01" min="0" max="1"></div>
-      <div class="field"><label>最少训练轮数</label><input type="number" id="tr-es-min" value="20" step="1" min="0"></div>
-      <div class="field"><label>无提升耐心 patience</label><input type="number" id="tr-patience" value="100" step="1" min="0"></div>
+      <div class="field"><label>优化器 optimizer</label>
+        <select id="tr-optimizer">
+          <option value="auto" selected>auto（自动）</option>
+          <option value="SGD">SGD</option>
+          <option value="MuSGD">MuSGD</option>
+          <option value="AdamW">AdamW</option>
+          <option value="Adam">Adam</option>
+          <option value="Adamax">Adamax</option>
+          <option value="NAdam">NAdam</option>
+          <option value="RAdam">RAdam</option>
+          <option value="RMSProp">RMSProp</option>
+        </select>
+      </div>
+      <div class="field"><label>初始学习率 lr0</label><input type="number" id="tr-lr0" value="0.01" step="0.001" min="0"></div>
+      <div class="field"><label>最终学习率系数 lrf</label><input type="number" id="tr-lrf" value="0.01" step="0.01" min="0" max="1"></div>
+      <div class="field"><label>动量 momentum</label><input type="number" id="tr-momentum" value="0.937" step="0.001" min="0" max="1"></div>
+      <div class="field"><label>权重衰减 weight_decay</label><input type="number" id="tr-wd" value="0.0005" step="0.0001" min="0"></div>
+      <div class="field"><label>warmup 轮数</label><input type="number" id="tr-warmup" value="3" step="0.5" min="0"></div>
+      <div class="field"><label>warmup 动量</label><input type="number" id="tr-warmup-momentum" value="0.8" step="0.05" min="0" max="1"></div>
+      <div class="field"><label>warmup bias 学习率</label><input type="number" id="tr-warmup-bias" value="0.1" step="0.01" min="0"></div>
+      <div class="field"><label>随机种子 seed</label><input type="number" id="tr-seed" value="0" step="1" min="0"></div>
+      <div class="field"><label><input type="checkbox" id="tr-coslr"> 余弦学习率 cos_lr</label></div>
+      <div class="field"><label><input type="checkbox" id="tr-deterministic" checked> 确定性训练 deterministic</label></div>
     </div>
     <div class="hint" style="padding:0 14px 14px">
-      每轮验证后检查验证集 Box 精确率/召回率，同时达标就结束训练（best.pt 保留）。
+      学习率是最常调的超参：微调 / 小数据集建议 <code>lr0</code> 0.001~0.005（AdamW），
+      从零训练可用 0.01（SGD）。最终学习率 = lr0 × lrf。
+      如果训练早期指标突然崩掉（例如第 1 轮 mAP 0.7、第 10 轮掉到 0.05），通常是 lr0 偏大。
+    </div>
+  </details>
+  <details class="aug">
+    <summary>损失权重（高级）</summary>
+    <div class="aug-grid">
+      <div class="field"><label>框损失 box</label><input type="number" id="tr-box" value="7.5" step="0.5" min="0"></div>
+      <div class="field"><label>分类损失 cls</label><input type="number" id="tr-cls" value="0.5" step="0.1" min="0"></div>
+      <div class="field"><label>DFL 损失 dfl</label><input type="number" id="tr-dfl" value="1.5" step="0.1" min="0"></div>
+      <div class="field"><label>类别权重 cls_pw</label><input type="number" id="tr-clspw" value="0" step="0.1" min="0" max="1"></div>
+    </div>
+    <div class="hint" style="padding:0 14px 14px">
+      一般不用改；类别严重不平衡时可将 <code>cls_pw</code> 调到 0.5~1.0。
+      其余超参（workers、cache、fraction、multi_scale、amp、freeze、nbs 等）仍可写在下方「高级参数」JSON 里。
+    </div>
+  </details>
+  <details class="aug" open>
+    <summary>智能收敛（提前停止）</summary>
+    <div class="aug-grid">
+      <div class="field"><label><input type="checkbox" id="tr-es-on"> 达到目标指标时提前结束</label></div>
+      <div class="field"><label>目标精确率 P</label><input type="number" id="tr-es-p" value="0.95" step="0.01" min="0" max="1"></div>
+      <div class="field"><label>目标召回率 R</label><input type="number" id="tr-es-r" value="0.95" step="0.01" min="0" max="1"></div>
+      <div class="field"><label>目标 mAP50-95（0=不检查）</label><input type="number" id="tr-es-map" value="0.9" step="0.01" min="0" max="1"></div>
+      <div class="field"><label>最少训练轮数</label><input type="number" id="tr-es-min" value="20" step="1" min="0"></div>
+      <div class="field"><label>无提升耐心 patience</label><input type="number" id="tr-patience" value="60" step="1" min="0"></div>
+    </div>
+    <div class="hint" style="padding:0 14px 14px">
+      每轮验证后检查验证集指标：P、R、mAP50-95 中所有大于 0 的目标都达标才结束训练（best.pt 保留）。
+      mAP50-95 是 Ultralytics 默认的选优指标，也是最综合的评估指标；填 0 表示不检查该项，1.0 表示 100%（几乎不会达到）。
       patience 表示连续多少轮指标没有提升就停止，0 表示关闭。
     </div>
   </details>
@@ -225,14 +282,14 @@
     model 仅列出当前项目的本地权重和对应任务的官方预训练模型；imgsz 均为 32 的倍数；batch=-1 由 Ultralytics 自动估算显存。
   </div>
   <div class="toolbar">
-    <label><input type="checkbox" id="tr-rect" checked> rect（长方形训练）</label>
+    <label><input type="checkbox" id="tr-rect"> rect（长方形训练）</label>
     <label><input type="checkbox" id="tr-nocudnn"> no_cudnn（旧 torch 冲突时勾选）</label>
     <label><input type="checkbox" id="tr-resume"> 断点续训 resume（需 last.pt）</label>
   </div>
   <div class="hint" id="tr-resume-hint" style="display:none;margin-bottom:12px">
     resume 会从所选 <code>last.pt</code> 记录的轮次和优化器状态继续训练。
     data / imgsz / batch / device / workers 可以用当前页面的值；
-    epochs、增广、name、project 等沿用原训练设置。
+    epochs、学习率/优化器、增广、损失权重、name、project 等沿用原训练设置。
   </div>
   <div class="field" style="margin-bottom:14px">
     <label>高级参数（JSON，可选，会覆盖上面同名参数）</label>
@@ -280,7 +337,7 @@
     <div class="field wide"><label>输出目录 *（必须不存在或为空）</label>
       <div class="path-row"><input type="text" id="cv-output" placeholder="D:\datasets\organized"><button class="btn ghost" data-browse="cv-output">浏览…</button></div>
     </div>
-    <div class="field"><label>类别（逗号分隔，留空自动收集）</label><input type="text" id="cv-classes" placeholder="fabric, cloth"></div>
+    <div class="field"><label>类别（逗号分隔，留空自动读取）</label><input type="text" id="cv-classes" placeholder="fabric, cloth"></div>
     <div class="field"><label>val 比例</label><input type="number" id="cv-val" value="0.2" step="0.05" min="0" max="0.9"></div>
     <div class="field"><label>随机种子</label><input type="number" id="cv-seed" value="42"></div>
   </div>
@@ -302,8 +359,17 @@
     <button class="btn ghost" data-browse="lv-model" data-ext=".pt">浏览…</button>
     <label>源</label>
     <select id="lv-source"></select>
-    <label>相机</label>
-    <select id="lv-camera"></select>
+    <span id="lv-camera-wrap">
+      <label>相机</label>
+      <select id="lv-camera"></select>
+    </span>
+    <span id="lv-file-wrap" style="display:none">
+      <label>文件</label>
+      <input type="text" id="lv-file" style="min-width:260px" placeholder="图片或视频路径">
+      <button class="btn ghost" data-browse="lv-file"
+              data-ext=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,.mp4,.avi,.mov,.mkv,.webm,.m4v">浏览…</button>
+      <label><input type="checkbox" id="lv-loop" checked> 循环</label>
+    </span>
     <label>conf</label>
     <input type="number" id="lv-conf-th" value="0.25" step="0.05" style="width:80px">
     <label>imgsz</label>
@@ -370,6 +436,8 @@
     <div id="pm-msg" class="hint" style="margin-top:12px;display:none"></div>
     <div class="modal-actions">
       <button class="btn danger" id="pm-delete" style="display:none">删除项目</button>
+      <button class="btn ghost" id="pm-migrate-review" style="display:none"
+              title="把旧版按项目 ID 保存的待审阅记录绑定到当前图片目录">迁移旧版待审阅</button>
       <span style="flex:1"></span>
       <button class="btn ghost" id="pm-cancel">取消</button>
       <button class="btn" id="pm-save">保存并应用</button>
@@ -452,21 +520,35 @@
 <div id="aimodal" class="modal" style="display:none">
   <div class="modal-box">
     <h3>AI 预标注：<span id="ai-proj"></span></h3>
-    <div class="pm-grid">
-      <div class="field wide"><label>自定义模型路径（可选，优先于下方下拉框）</label>
+    <div class="field"><label>标注方式</label>
+      <select id="ai-mode">
+        <option value="examples" selected>从我标好的示例学习（推荐）</option>
+        <option value="model">使用已有模型</option>
+      </select>
+    </div>
+    <div id="ai-examples-info" class="hint" style="margin:12px 0">正在检查已标注示例…</div>
+    <details id="ai-options"><summary>高级选项（通常无需修改）</summary>
+    <div class="pm-grid" style="margin-top:12px">
+      <div class="field wide" data-ai-model><label>自定义模型路径（可选，优先于下方下拉框）</label>
         <div class="path-row">
           <input type="text" id="ai-model-path" placeholder="D:\Work\code\seg_studio\runs\studio\weights\best.pt">
           <button class="btn ghost" data-browse="ai-model-path" data-ext=".pt">浏览…</button>
         </div>
       </div>
-      <div class="field wide"><label>或从已发现的本地权重选择（任务需与项目一致）</label>
+      <div class="field wide" data-ai-model><label>或从已发现的本地权重选择（任务需与项目一致）</label>
         <select id="ai-model"></select>
       </div>
-      <div class="field"><label>处理范围</label>
+      <div class="field" id="ai-sam-field"><label>自动分割输出类别（SAM / FastSAM）</label>
+        <select id="ai-sam-class"></select>
+      </div>
+      <div class="field" data-ai-model><label>处理范围</label>
         <select id="ai-scope">
           <option value="unlabeled">仅无标注图片</option>
           <option value="all">全部图片（覆盖已有标注）</option>
         </select>
+      </div>
+      <div class="field" id="ai-epochs-field"><label>示例学习最多轮数</label>
+        <input type="number" id="ai-epochs" value="40" min="1" max="200">
       </div>
       <div class="field"><label>conf</label><input type="number" id="ai-conf" value="0.25" step="0.05" min="0" max="1"></div>
       <div class="field"><label>iou</label><input type="number" id="ai-iou" value="0.45" step="0.05" min="0" max="1"></div>
@@ -493,8 +575,15 @@
         </select>
       </div>
     </div>
-    <div class="hint" style="margin-top:12px">
+    </details>
+    <div id="ai-examples-help" class="hint" style="margin-top:12px">
+      先完整标好至少 3 张内容不同的示例，建议每类 5～20 张，并覆盖不同背景、姿态和大小。
+      点击开始后自动选择本地基础模型、学习示例，再标注本项目中剩余无标注图片。
+      已有标注会保留；待审阅结果不会作为学习示例。学习需要一些时间，可随时停止。
+    </div>
+    <div id="ai-model-help" class="hint" style="margin-top:12px">
       逐张推理，只写入「检测到目标且类别属于项目」的标注；无检测的图片保持无标注。
+      SAM / FastSAM 模型（文件名含 sam / FastSAM）用于分割项目：自动生成 mask 并统一写入「自动分割输出类别」，不会自动分类。
       完成后到「标签总览」复核修改。覆盖模式会替换原有标注，请谨慎使用。
     </div>
     <div class="status" style="margin-top:12px">

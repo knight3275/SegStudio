@@ -4,7 +4,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-import dataset_tools as dt
+import segstudio.datasets.tools as dt
 
 
 def _img(path: Path, w=32, h=24):
@@ -26,9 +26,16 @@ def _labelme(root: Path, rel: str, label="a"):
 
 def test_stem_collision_naming():
     used = set()
-    n1 = dt._dest_name("nested/a.jpg", ".jpg", used)
-    n2 = dt._dest_name("nested__a.png", ".png", used)
+    n1 = dt.dest_name("nested/a.jpg", ".jpg", used)
+    n2 = dt.dest_name("nested__a.png", ".png", used)
     assert Path(n1).stem != Path(n2).stem
+
+
+def test_dest_name_skip_conflict():
+    used = set()
+    assert dt.dest_name("a.jpg", ".jpg", used, "skip") == "a.jpg"
+    assert dt.dest_name("a.png", ".png", used, "skip") is None
+    assert dt.dest_name("a.png", ".png", used, "rename") == "a__1.png"
 
 
 def test_yolo_class_id_mapping_without_names(tmp_path):
@@ -124,3 +131,29 @@ def test_load_yolo_labels_when_images_split_dir_is_root(tmp_path):
     assert len(loaded["samples"][0]["shapes"]) == 1
     loaded2 = dt.load_yolo(img_dir, "detect")
     assert loaded2["samples"][0]["has_labels"] is True
+
+
+def test_load_yolo_skips_bad_class_and_continues(tmp_path):
+    root = tmp_path / "yolo"
+    _img(root / "images" / "train" / "a.png")
+    labels = root / "labels" / "train"
+    labels.mkdir(parents=True)
+    (labels / "a.txt").write_text(
+        "inf 0.5 0.5 0.2 0.2\n0 0.5 0.5 0.2 0.2\n", encoding="utf-8")
+    loaded = dt.load_yolo(root / "images", "detect", label_dir=root / "labels")
+    assert len(loaded["samples"][0]["shapes"]) == 1
+    assert any("跳过无效标签" in w for w in loaded["warnings"])
+
+
+def test_load_labelme_skips_null_shape_and_continues(tmp_path):
+    root = tmp_path / "lm"
+    _img(root / "a.png")
+    doc = {
+        "version": "4.0.6", "imageWidth": 32, "imageHeight": 24,
+        "shapes": [None, {"shape_type": "rectangle", "label": "a",
+                          "points": [[1, 1], [5, 5]]}],
+    }
+    (root / "a.json").write_text(json.dumps(doc), encoding="utf-8")
+    loaded = dt.load_labelme(root)
+    assert len(loaded["samples"][0]["shapes"]) == 1
+    assert any("无效 shape" in w for w in loaded["warnings"])

@@ -8,12 +8,12 @@ __pycache__/
 *.part
 yolo*.pt
 
-# 运行产物
-runs/
-datasets/
-weights/
-projects.json.bak
-projects.json.tmp
+# 运行产物（只忽略项目根目录，避免误伤 segstudio/datasets 等源码）
+/runs/
+/datasets/
+/weights/
+/projects.json.bak
+/projects.json.tmp
 
 # 测试 / 工具缓存
 .pytest_cache/

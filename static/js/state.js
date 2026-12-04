@@ -9,10 +9,7 @@ export const state = {
         scaleDown: 1, mode: 'select', selected: null, activeVertex: null,
         hoverVertex: null, draft: [], undo: [], width: 0, height: 0, token: 0,
         nav: null, session: 0, pageReq: 0 },
-  tr: { timer: null },
-  cv: { timer: null, shown: 0 },
-  ai: { timer: null, shown: 0 },
   manage: { on: false, selected: new Set() },
-  lv: { timer: null, streaming: false },
+  lv: { streaming: false },
 };
 export function proj(id) { return state.projects.find(p => p.id === id); }

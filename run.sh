@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
-# 一键启动（Linux / macOS）并自动打开浏览器。首次运行前: pip install -r requirements.txt
+# 一键启动（Linux / macOS）：使用已安装的 .venv，不再自动同步依赖。
 set -e
 cd "$(dirname "$0")"
-exec python3 app.py "$@" --open
+
+if [ ! -x .venv/bin/python ]; then
+  echo ".venv not found. Run ./install.sh cuda (GPU) or ./install.sh cpu first." >&2
+  exit 1
+fi
+
+exec .venv/bin/python app.py "$@" --open

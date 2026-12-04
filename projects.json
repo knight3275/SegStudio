@@ -11,15 +11,24 @@
   },
   "projects": [
     {
-      "id": "test1",
-      "name": "test1",
+      "id": "new",
+      "name": "new",
       "task": "detect",
       "format": "yolo",
       "classes": [
-        "cloth1",
-        "cloth2"
+        "cloth0"
       ],
-      "image_dir": "D:\\Work\\datasets\\cloth1add"
+      "image_dir": "D:\\Work\\datasets\\cloth_capture"
+    },
+    {
+      "id": "cloth_seg",
+      "name": "cloth_seg",
+      "task": "segment",
+      "format": "yolo",
+      "classes": [
+        "cloth0"
+      ],
+      "image_dir": "D:\\Work\\datasets\\cloth_seg_capture_12.4"
     }
   ]
 }
