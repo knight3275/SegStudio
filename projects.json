@@ -9,26 +9,5 @@
     "imgsz": 640,
     "conf": 0.25
   },
-  "projects": [
-    {
-      "id": "new",
-      "name": "new",
-      "task": "detect",
-      "format": "yolo",
-      "classes": [
-        "cloth0"
-      ],
-      "image_dir": "D:\\Work\\datasets\\cloth_capture"
-    },
-    {
-      "id": "cloth_seg",
-      "name": "cloth_seg",
-      "task": "segment",
-      "format": "yolo",
-      "classes": [
-        "cloth0"
-      ],
-      "image_dir": "D:\\Work\\datasets\\cloth_seg_capture_12.4"
-    }
-  ]
+  "projects": []
 }
