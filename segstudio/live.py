@@ -76,6 +76,8 @@ class LiveWorker:
         pipe = None
         image_frame = None
         video_path = None
+        frame_interval = None
+        next_frame_at = time.perf_counter()
         if self.source == "file":
             file_path = Path(self.camera).expanduser()
             if not file_path.is_file():
@@ -96,6 +98,10 @@ class LiveWorker:
                     with self.lock:
                         self.stats = {"error": f"视频打开失败: {file_path}"}
                     return
+                source_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
+                if not 1 <= source_fps <= 240:
+                    source_fps = float(self.fps or 30)
+                frame_interval = 1.0 / source_fps
         elif self.source == "realsense":
             try:
                 import pyrealsense2 as rs
@@ -166,6 +172,7 @@ class LiveWorker:
                                     with self.lock:
                                         self.stats = {"error": "视频循环播放时重新打开失败"}
                                     break
+                                next_frame_at = time.perf_counter()
                                 continue
                             with self.lock:
                                 self.stats = {"error": "视频播放结束"}
@@ -192,6 +199,15 @@ class LiveWorker:
                     self.seq += 1
                     self.stats = {"fps": round(fps, 1), "latency_ms": round(latency, 1),
                                   "n": n, "conf": round(confmax, 3)}
+                if frame_interval is not None:
+                    # 按视频源 FPS 控制播放节奏；推理慢于视频时自然降帧，
+                    # 不再出现“图片读得比真实时间快”的加速播放。
+                    next_frame_at += frame_interval
+                    delay = next_frame_at - time.perf_counter()
+                    if delay > 0:
+                        self._stop.wait(delay)
+                    else:
+                        next_frame_at = time.perf_counter()
                 if image_frame is not None:
                     # 单张图片只推理一次，随后保持最后一帧，直到停止或切换源
                     while not self._stop.is_set():

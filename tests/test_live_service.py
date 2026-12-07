@@ -35,6 +35,29 @@ class _BlockingModel:
         return [_Result()]
 
 
+def test_video_playback_respects_source_fps(tmp_path):
+    path = tmp_path / "video.avi"
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), 10, (32, 32))
+    assert writer.isOpened()
+    for i in range(10):
+        writer.write(np.full((32, 32, 3), i * 20, np.uint8))
+    writer.release()
+
+    class FastModel:
+        def __call__(self, frame, **kwargs):
+            return [_Result()]
+
+    mgr = LiveManager(model_factory=lambda path: FastModel(), stop_timeout=1.0)
+    started = time.monotonic()
+    worker = mgr.ensure("A", "file", str(path), 0.25, 640, "", 1280, 720, 30)
+    worker.join(timeout=5)
+    elapsed = time.monotonic() - started
+    assert not worker._thread.is_alive()
+    # 10 帧 @ 10 FPS 约 1 秒；未节流时会接近 0 秒
+    assert elapsed >= 0.6
+    assert elapsed < 3.0
+
+
 def test_refuses_switch_while_old_worker_alive(tmp_path):
     img = tmp_path / "x.png"
     cv2.imwrite(str(img), np.zeros((8, 8, 3), np.uint8))

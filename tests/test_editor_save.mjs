@@ -87,11 +87,11 @@ async function fixture(saveResponse) {
   f.$('#ed-undo').onclick();          // 产生一次修改，dirty=true
   await f.$('#ed-save').onclick();
   await flush();
-  check(f.$('#ed-info').textContent.includes('保存失败'), 'save failure is shown');
+  check(f.$('#ed-save-state').textContent.includes('保存失败'), 'save failure is shown');
   await f.$('#ed-back').onclick();
   await flush();
   check(f.$('#editor').style.display === 'block', 'failed save blocks leaving editor');
-  check(f.$('#ed-info').textContent.includes('未离开'), 'failure keeps explanation');
+  check(f.$('#ed-save-state').textContent.includes('未离开'), 'failure keeps explanation');
 }
 
 // 保存成功：允许返回列表
@@ -106,6 +106,9 @@ async function fixture(saveResponse) {
   await flush();
   check(f.$('#editor').style.display === 'none', 'successful save allows leaving');
   check(f.$('#gallery').style.display === 'block', 'gallery shown after leaving');
+  check(f.$('#ed-info').textContent.includes('a.png'), 'info keeps filename after save');
+  check(f.$('#ed-info').textContent.includes('个标注'), 'info keeps count after save');
+  check(f.$('#ed-save-state').textContent.includes('已保存'), 'save state shown separately');
 }
 
 // 自动保存开启时失败：同样必须阻止离开
@@ -122,7 +125,7 @@ async function fixture(saveResponse) {
   await f.$('#ed-back').onclick();    // 离开前会再次尝试自动保存
   await settle();
   check(f.$('#editor').style.display === 'block', 'autosave failure blocks leaving');
-  check(f.$('#ed-info').textContent.includes('未离开'), 'autosave failure keeps explanation');
+  check(f.$('#ed-save-state').textContent.includes('未离开'), 'autosave failure keeps explanation');
 }
 
 // 保存进行中继续编辑：第一次成功不能把后续修改标记为已保存

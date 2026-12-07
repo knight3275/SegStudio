@@ -10,6 +10,11 @@ main{padding:16px 18px;max-width:1400px;margin:0 auto}
 .tab{display:none}.tab.active{display:block}
 .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
 .toolbar label{color:var(--muted);font-size:13px}
+.editor-info{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:360px;min-width:0}
+.editor-save-state{min-width:120px;text-align:right;white-space:nowrap;color:var(--muted);font-size:12px}
+.editor-save-state.ok{color:var(--ok)}
+.editor-save-state.err{color:var(--err)}
+.editor-save-state.warn{color:var(--warn)}
 select,input[type=text],input[type=number]{background:var(--panel2);color:var(--fg);border:1px solid var(--bd);border-radius:6px;padding:7px 9px;font-size:13px}
 button.btn{background:var(--accent);color:#fff;border:none;border-radius:6px;padding:7px 14px;cursor:pointer;font-size:13px}
 button.btn:hover{filter:brightness(1.1)}

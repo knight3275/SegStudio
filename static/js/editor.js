@@ -4,6 +4,26 @@ import { refreshCurrent } from './annotate.js';
 import { cleanDraft, displayPoints, pointInShape, polygonArea } from './geometry.js';
 
 // ---------- 标注：编辑器 ----------
+let editorPending = false;
+
+function renderEditorInfo() {
+  if (!state.ed.rel) return;
+  const dims = state.ed.width && state.ed.height
+    ? ` · ${state.ed.width}×${state.ed.height}` : '';
+  const text = `${editorPending ? '【待审阅】' : ''}` +
+    `${state.ed.rel}${dims} · ${state.ed.shapes.length} 个标注`;
+  const el = $('#ed-info');
+  el.textContent = text;
+  el.title = text;
+}
+
+function setSaveState(text, kind = '', title = '') {
+  const el = $('#ed-save-state');
+  el.textContent = text;
+  el.title = title;
+  el.className = `editor-save-state${kind ? ' ' + kind : ''}`;
+}
+
 async function openEditor(rel, nav = null) {
   const isEntry = !nav;
   if (isEntry) {
@@ -19,6 +39,8 @@ async function openEditor(rel, nav = null) {
   if (!p) return;
   state.ed.project = id; state.ed.rel = rel; state.ed.classes = p.classes; state.ed.undo = [];
   editVersion = 0; savedVersion = 0; dirty = false; saveFailed = false;
+  editorPending = false; setSaveState('');
+  $('#ed-info').textContent = rel; $('#ed-info').title = rel;
   setMode(defaultTool(p.task));            // 检测默认矩形，分割/旋转框默认多边形
   const token = ++state.ed.token;          // 防止快速切图时旧图片回调覆盖新状态
   state.ed.nav = boundNav;
@@ -39,15 +61,15 @@ async function openEditor(rel, nav = null) {
     const ann = await (await fetch(`/api/projects/${id}/annotation?rel=${encodeURIComponent(rel)}`)).json();
     if (token !== state.ed.token) return;
     state.ed.shapes = ann.shapes; state.ed.width = ann.width; state.ed.height = ann.height;
-    $('#ed-info').textContent = `${ann.pending_review ? '【待审阅】' : ''}` +
-      `${rel} · ${ann.width}×${ann.height} · ${ann.shapes.length} 个标注`;
+    editorPending = !!ann.pending_review;
+    renderEditorInfo();
     redraw();
   };
   img.src = `/api/projects/${id}/image?rel=${encodeURIComponent(rel)}`;
 }
 $('#ed-back').onclick = async () => {
   if (!(await flushSave())) {
-    $('#ed-info').textContent = '保存失败，未离开当前图片；请重试';
+    setSaveState('保存失败，未离开当前图片', 'err');
     return;
   }
   state.ed.session += 1;      // 使在途翻页/图像请求失效
@@ -76,7 +98,7 @@ async function fetchPage(kind, offset, nav) {
 async function stepImage(delta) {
   if ($('#editor').style.display === 'none') return;
   if (!(await flushSave())) {
-    $('#ed-info').textContent = '保存失败，未切换图片；请重试';
+    setSaveState('保存失败，未切换图片', 'err');
     return;
   }
   const nav = state.ed.nav ||
@@ -158,8 +180,10 @@ function markDirty() { editVersion += 1; dirty = true; }
 // 每次编辑完成后调用：记录脏状态；自动保存开启时立即写回
 function afterEdit() {
   markDirty();
+  renderEditorInfo();
   const box = $('#ed-autosave');
   if (box && box.checked) saveEditor();
+  else setSaveState('未保存', 'warn');
 }
 
 function initAutoSave() {
@@ -553,6 +577,7 @@ function saveEditor() {
                  width: state.ed.width, height: state.ed.height };
   const isCurrent = () => state.ed.project === project && state.ed.rel === rel;
   const job = saveChain.then(async () => {
+    if (isCurrent()) setSaveState('保存中…');
     try {
       const r = await fetch(`/api/projects/${project}/annotation?rel=${encodeURIComponent(rel)}`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -560,24 +585,25 @@ function saveEditor() {
       const ok = r.ok && !!j.ok;
       if (ok) {
         if (isCurrent()) {
+          editorPending = false;
           savedVersion = Math.max(savedVersion, version);
           dirty = editVersion > savedVersion;
           saveFailed = false;
+          renderEditorInfo();
+          setSaveState('已保存 ✓', 'ok');
         }
-        $('#ed-info').textContent = '已保存 ✓（已审阅）';
-      } else {
-        if (isCurrent()) saveFailed = true;
-        $('#ed-info').textContent = '保存失败: ' + (j.error || `HTTP ${r.status}`);
+      } else if (isCurrent()) {
+        saveFailed = true;
+        renderEditorInfo();
+        setSaveState('保存失败', 'err', j.error || `HTTP ${r.status}`);
       }
-      setTimeout(() => {
-        if (state.ed.rel === rel) {
-          $('#ed-info').textContent = `${rel} · ${body.shapes.length} 个标注`;
-        }
-      }, 1500);
       return ok;
     } catch (e) {
-      if (isCurrent()) saveFailed = true;
-      $('#ed-info').textContent = '保存失败: ' + e.message;
+      if (isCurrent()) {
+        saveFailed = true;
+        renderEditorInfo();
+        setSaveState('保存失败', 'err', e.message);
+      }
       return false;
     }
   });
